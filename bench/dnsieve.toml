@@ -1,0 +1,12 @@
+# dnsieve configuration used by bench/compare.sh (same list and local fake upstream as
+# the Pi-hole container it is compared with).
+[dns]
+listen = ["127.0.0.1:5300"]
+udp_workers = 0  # one per CPU it may run on
+[upstream]
+servers = ["udp://127.0.0.1:5399"]
+[blocking]
+lists = ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"]
+cache_dir = "bench/.lists"
+[web]
+listen = "127.0.0.1:8053"

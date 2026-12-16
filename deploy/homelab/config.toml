@@ -1,0 +1,16 @@
+[dns]
+listen = ["0.0.0.0:53"]
+udp_workers = 1
+
+[upstream]
+servers = ["https://1.1.1.1/dns-query", "https://dns.quad9.net/dns-query"]
+[upstream.bootstrap]
+"dns.quad9.net" = "9.9.9.9"
+
+[blocking]
+lists = ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"]
+cache_dir = "/data"
+
+[web]
+listen = "0.0.0.0:8053"   # published on 127.0.0.1 only by docker-compose.yml
+token = "CHANGE-ME"

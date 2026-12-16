@@ -1,0 +1,5 @@
+[2m2026-12-16T03:18:56.108679Z[0m [32m INFO[0m [2mdnsieve::server[0m[2m:[0m block list from local copies: 90754 names
+[2m2026-12-16T03:18:56.108833Z[0m [32m INFO[0m [2mdnsieve::server[0m[2m:[0m DNS on 127.0.0.1:5300 (udp x4, tcp)
+[2m2026-12-16T03:18:56.108926Z[0m [32m INFO[0m [2mdnsieve::web[0m[2m:[0m panel on http://127.0.0.1:8053/
+[2m2026-12-16T03:18:56.554333Z[0m [32m INFO[0m [2mdnsieve::server[0m[2m:[0m block list loaded: 90754 names, 0 allowed, in 445.34ms
+[2m2026-12-16T03:21:15.119076Z[0m [32m INFO[0m [2mdnsieve::server[0m[2m:[0m shutting down

@@ -1,0 +1,63 @@
+# dnsieve example configuration. Every key is optional; the values shown
+# here are the defaults unless the comment says otherwise.
+
+[dns]
+# Plain DNS over UDP and TCP. Port 53 needs root or CAP_NET_BIND_SERVICE.
+listen = ["0.0.0.0:53"]
+tcp_idle_secs = 10
+max_tcp_connections = 256
+# UDP sockets per address, spread by the kernel (SO_REUSEPORT). 0 = one per CPU, max 8.
+udp_workers = 0
+
+[upstream]
+# Tried in order. https:// = DNS-over-HTTPS, udp://ip:port or a bare ip = classic DNS.
+servers = ["https://1.1.1.1/dns-query", "https://9.9.9.9/dns-query"]
+timeout_ms = 2000
+
+# Fixed addresses for DoH host names, so dnsieve never resolves its own
+# upstream through itself. Only needed for upstreams given by name.
+[upstream.bootstrap]
+"dns.quad9.net" = "9.9.9.9"
+
+[blocking]
+# URLs (hosts, plain-domain or Adblock-style lists) and local files.
+# (Default: no lists.)
+lists = [
+  "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+]
+deny = ["ads.example.com"]
+allow = ["s.youtube.com"]
+# "null": A -> 0.0.0.0, AAAA -> ::, other types empty. "nxdomain": NXDOMAIN.
+mode = "null"
+blocked_ttl = 60
+refresh_hours = 24
+# Downloaded lists are kept here so a restart without internet still blocks.
+# (Default: not set.)
+cache_dir = "/var/lib/dnsieve"
+
+[cache]
+size = 20000
+min_ttl = 0
+max_ttl = 86400
+# Upstream SERVFAIL answers, and NXDOMAIN/NODATA without an SOA (max 300 s each).
+servfail_ttl = 5
+negative_ttl = 60
+# Serve an expired answer (TTL 30) for up to this long while it is refreshed
+# in the background (RFC 8767). 0 = off.
+serve_stale_secs = 3600
+
+[web]
+# Panel, JSON API, /metrics and /dns-query. "" turns it off.
+listen = "127.0.0.1:8053"
+# Bearer token for /api/* and /metrics. (Default: none.)
+# token = "change-me"
+doh = true
+trust_proxy = false
+
+[stats]
+log_size = 500
+max_tracked_domains = 20000
+
+# Names for the panel's client table. (Default: none.)
+[clients]
+"192.168.1.20" = "phone"

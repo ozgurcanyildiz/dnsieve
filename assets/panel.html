@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dnsieve</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #16191d; --muted: #646c76; --line: #e3e6ea;
+    --fwd: #3f7fd6; --cache: #2f9e74; --block: #d4543a; --fail: #a35bc4;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111316; --card: #1a1d21; --ink: #e8eaed; --muted: #9aa2ab; --line: #2a2e34;
+            --fwd: #5b9bf0; --cache: #43b98c; --block: #ef6c51; --fail: #bd7ddc; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+  h1 span { color: var(--block); }
+  .meta { color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cache); display: inline-block; margin-right: 6px; }
+  .dot.off { background: var(--block); }
+  .spacer { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+           padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  main { padding: 20px 24px 40px; max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .04em; display: flex; gap: 12px; align-items: center; }
+  .legend { display: flex; gap: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 4px 8px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; }
+  td.name { font-family: var(--mono); font-size: 12.5px; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: color-mix(in srgb, var(--fwd) 7%, transparent); }
+  tr.sel td { background: color-mix(in srgb, var(--fwd) 12%, transparent); }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; display: flex; min-width: 80px; }
+  .bar b { display: block; height: 100%; }
+  .badge { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; font-weight: 600; }
+  .b-forwarded { color: var(--fwd); background: color-mix(in srgb, var(--fwd) 14%, transparent); }
+  .b-cached { color: var(--cache); background: color-mix(in srgb, var(--cache) 14%, transparent); }
+  .b-blocked { color: var(--block); background: color-mix(in srgb, var(--block) 14%, transparent); }
+  .b-failed, .b-invalid { color: var(--fail); background: color-mix(in srgb, var(--fail) 14%, transparent); }
+  #chart { width: 100%; height: 150px; display: block; }
+  .check { display: flex; gap: 8px; }
+  .check input, #token { flex: 1; font: inherit; font-family: var(--mono); padding: 6px 10px; border-radius: 6px;
+                         border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  #verdict { margin-top: 8px; min-height: 20px; font-family: var(--mono); font-size: 13px; }
+  .empty { color: var(--muted); padding: 8px; }
+  #auth { display: none; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>dn<span>s</span>ieve</h1>
+  <span class="meta"><span class="dot" id="dot"></span><span id="status">connecting…</span></span>
+  <span class="spacer"></span>
+  <button id="reload" title="Download the block lists again">Reload lists</button>
+  <button id="flush" title="Drop every cached answer">Flush cache</button>
+</header>
+<main>
+  <div class="card" id="auth">
+    <h2>API token</h2>
+    <div class="check"><input id="token" type="password" placeholder="web.token from the config" autocomplete="off"><button id="save">Save</button></div>
+  </div>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="card">
+    <h2>Queries per minute, last hour
+      <span class="legend"><span><i style="background:var(--fwd)"></i>forwarded</span><span><i style="background:var(--cache)"></i>cached</span><span><i style="background:var(--block)"></i>blocked</span></span>
+    </h2>
+    <svg id="chart" preserveAspectRatio="none" role="img" aria-label="Queries per minute"></svg>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Clients <span class="muted" style="text-transform:none;font-weight:400">click one to filter the log</span></h2>
+      <table><thead><tr><th>Client</th><th class="num">Queries</th><th class="num">Blocked</th><th></th><th class="num">Last seen</th></tr></thead><tbody id="clients"></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Upstreams</h2>
+      <table><thead><tr><th>Server</th><th class="num">Answers</th><th class="num">Errors</th><th class="num">p50</th><th class="num">p95</th></tr></thead><tbody id="upstreams"></tbody></table>
+      <h2 style="margin-top:16px">Is it blocked?</h2>
+      <div class="check"><input id="domain" placeholder="ads.example.com" autocomplete="off"><button id="go">Check</button></div>
+      <div id="verdict"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>Top domains</h2><table><tbody id="top"></tbody></table></div>
+    <div class="card"><h2>Top blocked</h2><table><tbody id="topblocked"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Recent queries <span id="filter" class="muted" style="text-transform:none;font-weight:400"></span></h2>
+    <table><thead><tr><th>Time</th><th>Client</th><th>Name</th><th>Type</th><th>Result</th><th>Via</th><th class="num">Time</th></tr></thead><tbody id="log"></tbody></table>
+  </div>
+  <p class="muted" style="margin:0">Lists: <span id="sources"></span></p>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("dnsieve-token") || "";
+let selected = null;
+const fmt = new Intl.NumberFormat("en");
+
+async function api(path, opts = {}) {
+  const headers = token ? { Authorization: "Bearer " + token } : {};
+  const r = await fetch(path, { ...opts, headers });
+  if (r.status === 401) { $("auth").style.display = "block"; throw new Error("token"); }
+  if (!r.ok) throw new Error(r.status);
+  const ct = r.headers.get("content-type") || "";
+  return ct.includes("json") ? r.json() : r.text();
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function row(cells) {
+  const tr = document.createElement("tr");
+  for (const c of cells) tr.appendChild(c instanceof Node ? c : el("td", c));
+  return tr;
+}
+function td(text, cls) { return el("td", text, cls); }
+function fill(id, rows, cols) {
+  const body = $(id);
+  body.replaceChildren(...rows);
+  if (!rows.length) {
+    const t = td("nothing yet", "empty"); t.colSpan = cols; body.appendChild(row([t]));
+  }
+}
+function ago(unix) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - unix));
+  if (s < 60) return s + " s ago";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  return Math.floor(s / 3600) + " h ago";
+}
+function duration(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+}
+function micros(us) { return us >= 1000 ? (us / 1000).toFixed(us >= 100000 ? 0 : 1) + " ms" : us + " µs"; }
+
+function kpi(label, value, sub) {
+  const c = el("div", null, "card kpi");
+  c.append(el("div", label, "label"), el("div", value, "value"), el("div", sub, "sub"));
+  return c;
+}
+
+function renderSummary(s) {
+  $("status").textContent = `v${s.version} · up ${duration(s.uptime_secs)} · ${fmt.format(s.cache_entries)} cached answers`;
+  $("dot").className = "dot";
+  const up = s.upstreams.find((u) => u.answers > 0) || s.upstreams[0];
+  $("kpis").replaceChildren(
+    kpi("Queries", fmt.format(s.total), `${fmt.format(s.udp)} UDP · ${fmt.format(s.tcp)} TCP · ${fmt.format(s.doh)} DoH`),
+    kpi("Blocked", s.blocked_percent.toFixed(1) + "%", fmt.format(s.blocked) + " queries"),
+    kpi("Cache hits", s.cache_hit_percent.toFixed(1) + "%", "of non-blocked answers"),
+    kpi("Clients", fmt.format(s.clients), "seen since start"),
+    kpi("Block list", fmt.format(s.blocklist_entries), fmt.format(s.allowlist_entries) + " allowed"),
+    kpi("Served in", micros(s.served_p50_us), "p50 · p99 " + micros(s.served_p99_us)),
+  );
+  fill("upstreams", s.upstreams.map((u) => row([
+    td(u.name, "name"), td(fmt.format(u.answers), "num"), td(fmt.format(u.errors), "num"),
+    td(u.answers ? u.p50_ms.toFixed(1) + " ms" : "–", "num"), td(u.answers ? u.p95_ms.toFixed(1) + " ms" : "–", "num"),
+  ])), 5);
+  $("sources").textContent = s.sources.map((x) =>
+    `${x.source} (${x.error ? "error: " + x.error : fmt.format(x.entries) + " entries"})`).join(" · ") || "none";
+}
+
+function renderClients(list) {
+  fill("clients", list.map((c) => {
+    const pct = c.queries ? (c.blocked * 100 / c.queries) : 0;
+    const bar = el("div", null, "bar");
+    const b = el("b"); b.style.width = pct + "%"; b.style.background = "var(--block)";
+    bar.appendChild(b);
+    const cell = td(null); cell.appendChild(bar);
+    const name = td(c.name ? `${c.name} (${c.ip})` : c.ip, "name");
+    const tr = row([name, td(fmt.format(c.queries), "num"), td(pct.toFixed(1) + "%", "num"), cell, td(ago(c.last_seen), "num")]);
+    tr.className = "click" + (selected === c.ip ? " sel" : "");
+    tr.onclick = () => { selected = selected === c.ip ? null : c.ip; refresh(); };
+    return tr;
+  }), 5);
+}
+
+function renderTop(t) {
+  const mk = (rows) => rows.map(([name, n]) => row([td(name, "name"), td(fmt.format(n), "num")]));
+  fill("top", mk(t.domains), 2);
+  fill("topblocked", mk(t.blocked), 2);
+}
+
+function renderLog(entries) {
+  $("filter").textContent = selected ? `for ${selected} (click the client again to clear)` : "";
+  fill("log", entries.map((e) => {
+    const res = td(null); res.appendChild(el("span", e.outcome, "badge b-" + e.outcome));
+    return row([
+      td(new Date(e.time * 1000).toLocaleTimeString()), td(e.client_name || e.client, "name"),
+      td(e.name || "(root)", "name"), td(e.qtype), res, td(e.transport.toUpperCase()), td(micros(e.micros), "num"),
+    ]);
+  }), 7);
+}
+
+function renderChart(buckets) {
+  const svg = $("chart");
+  const W = svg.clientWidth || 800, H = 150, pad = 18;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.replaceChildren();
+  const now = Math.floor(Date.now() / 60000);
+  const byMin = new Map(buckets.map((b) => [b.minute, b]));
+  const mins = Array.from({ length: 60 }, (_, i) => now - 59 + i);
+  const max = Math.max(1, ...buckets.map((b) => b.total));
+  const bw = (W - 40) / 60;
+  const ns = "http://www.w3.org/2000/svg";
+  const line = (y, label) => {
+    const l = document.createElementNS(ns, "line");
+    Object.entries({ x1: 40, x2: W, y1: y, y2: y, stroke: "var(--line)" }).forEach(([k, v]) => l.setAttribute(k, v));
+    const t = document.createElementNS(ns, "text");
+    Object.entries({ x: 34, y: y + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)" }).forEach(([k, v]) => t.setAttribute(k, v));
+    t.textContent = label; svg.append(l, t);
+  };
+  line(pad, fmt.format(max)); line(H - pad, "0");
+  mins.forEach((m, i) => {
+    const b = byMin.get(m); if (!b) return;
+    let y = H - pad;
+    for (const [n, color] of [[b.total - b.blocked - b.cached, "var(--fwd)"], [b.cached, "var(--cache)"], [b.blocked, "var(--block)"]]) {
+      if (n <= 0) continue;
+      const h = n / max * (H - 2 * pad);
+      const r = document.createElementNS(ns, "rect");
+      Object.entries({ x: 40 + i * bw + 1, y: y - h, width: Math.max(1, bw - 2), height: h, fill: color }).forEach(([k, v]) => r.setAttribute(k, v));
+      const title = document.createElementNS(ns, "title");
+      title.textContent = `${new Date(m * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${b.total} queries, ${b.blocked} blocked, ${b.cached} cached`;
+      r.appendChild(title);
+      svg.appendChild(r); y -= h;
+    }
+  });
+}
+
+async function refresh() {
+  try {
+    const [s, c, t, l, tl] = await Promise.all([
+      api("/api/summary"), api("/api/clients"), api("/api/top?n=10"),
+      api("/api/log?n=25" + (selected ? "&client=" + encodeURIComponent(selected) : "")), api("/api/timeline"),
+    ]);
+    $("auth").style.display = "none";
+    renderSummary(s); renderClients(c); renderTop(t); renderLog(l); renderChart(tl);
+  } catch (e) {
+    $("dot").className = "dot off";
+    $("status").textContent = e.message === "token" ? "token needed" : "cannot reach dnsieve";
+  }
+}
+
+$("save").onclick = () => { token = $("token").value.trim(); localStorage.setItem("dnsieve-token", token); refresh(); };
+$("reload").onclick = async () => { try { await api("/api/reload", { method: "POST" }); $("status").textContent = "reloading lists…"; } catch {} };
+$("flush").onclick = async () => { try { await api("/api/cache/flush", { method: "POST" }); refresh(); } catch {} };
+async function check() {
+  const d = $("domain").value.trim(); if (!d) return;
+  try {
+    const r = await api("/api/check?domain=" + encodeURIComponent(d));
+    $("verdict").textContent = `${r.domain}: ${r.verdict}${r.rule ? " (rule " + r.rule + ")" : ""}`;
+    $("verdict").style.color = r.verdict === "blocked" ? "var(--block)" : r.verdict === "allowed" ? "var(--cache)" : "var(--muted)";
+  } catch {}
+}
+$("go").onclick = check;
+$("domain").addEventListener("keydown", (e) => { if (e.key === "Enter") check(); });
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

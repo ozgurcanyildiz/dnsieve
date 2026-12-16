@@ -1,0 +1,23 @@
+# How dnsieve runs on my home server (4-core Intel, 8 GB RAM, CachyOS).
+# DNS is published on the LAN address only; the panel on loopback (reach it
+# with `ssh -L 8053:127.0.0.1:8053 homelab`).
+services:
+  dnsieve:
+    build: .
+    image: dnsieve:local
+    container_name: dnsieve
+    restart: unless-stopped
+    ports:
+      - "192.168.1.101:53:53/udp"
+      - "192.168.1.101:53:53/tcp"
+      - "127.0.0.1:53:53/udp"
+      - "127.0.0.1:53:53/tcp"
+      - "127.0.0.1:8053:8053/tcp"
+    volumes:
+      - ./config.toml:/config/config.toml:ro
+      - ./lists:/data
+    mem_limit: 64m
+    cpus: 1.0
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
